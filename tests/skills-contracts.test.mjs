@@ -16,18 +16,50 @@ function read(relativePath) {
   return fs.readFileSync(path.join(PROJECT_ROOT, relativePath), "utf8");
 }
 
-test("public model contracts document native Fable support and alias effort policy", () => {
+test("model contracts document Opus 5 defaults, pinned IDs, and explicit Fable opt-in", () => {
   const contracts = [
     "README.md",
     "skills/review/SKILL.md",
     "skills/adversarial-review/SKILL.md",
     "skills/rescue/SKILL.md",
     "internal-skills/cli-runtime/runtime.md",
+    "internal-skills/review-runtime/runtime.md",
   ];
 
   for (const contractPath of contracts) {
     const contract = read(contractPath);
+    assert.match(
+      contract,
+      /native latest-Opus alias/i,
+      `${contractPath} must delegate the latest Opus version to Claude Code`
+    );
+    assert.match(
+      contract,
+      /--model claude-opus-5 --effort high/i,
+      `${contractPath} must document pinned Opus 5 with explicit effort`
+    );
     assert.match(contract, /fable/i, `${contractPath} must document Fable`);
+    assert.match(
+      contract,
+      /--model claude-fable-5 --effort high/i,
+      `${contractPath} must document pinned Fable 5 with explicit effort`
+    );
+    assert.match(
+      contract,
+      /full model ids?[^.\n]*no inferred effort/i,
+      `${contractPath} must document full-ID effort behavior`
+    );
+    assert.match(
+      contract,
+      /Do not classify|does not classify/i,
+      `${contractPath} must reject plugin-side content classification`
+    );
+  }
+
+  for (const contractPath of contracts.filter(
+    (contractPath) => contractPath !== "internal-skills/review-runtime/runtime.md"
+  )) {
+    const contract = read(contractPath);
     for (const alias of ["fable", "opus", "sonnet", "haiku"]) {
       assert.match(
         contract,
@@ -45,6 +77,7 @@ test("model contracts delegate discovery and alias resolution to Claude Code", (
     "skills/adversarial-review/SKILL.md",
     "skills/rescue/SKILL.md",
     "internal-skills/cli-runtime/runtime.md",
+    "internal-skills/review-runtime/runtime.md",
   ];
 
   for (const contractPath of contracts) {
@@ -62,7 +95,11 @@ test("model contracts delegate discovery and alias resolution to Claude Code", (
     );
   }
 
-  for (const contractPath of contracts.filter((contractPath) => contractPath !== "README.md")) {
+  for (const contractPath of contracts.filter(
+    (contractPath) =>
+      contractPath !== "README.md" &&
+      contractPath !== "internal-skills/review-runtime/runtime.md"
+  )) {
     const contract = read(contractPath);
     assert.match(
       contract,
@@ -76,7 +113,8 @@ test("model contracts delegate discovery and alias resolution to Claude Code", (
     read("scripts/lib/claude-cli.mjs"),
   ].join("\n");
   assert.doesNotMatch(implementation, /MODEL_ALIASES/);
-  assert.doesNotMatch(implementation, /claude-(?:opus|sonnet|haiku)-\d/);
+  assert.doesNotMatch(implementation, /claude-(?:opus|sonnet|haiku|fable)-\d/);
+  assert.doesNotMatch(implementation, /\bopus5\b/i);
   assert.doesNotMatch(implementation, /\[1m\]/);
 });
 
@@ -168,11 +206,13 @@ test("review skills keep background execution outside the companion command", ()
   assert.match(review, /omit `--owner-session-id` entirely/i);
   assert.match(review, /spawn_agent/i);
   assert.match(review, /`fork_context: false`/i);
-  assert.match(review, /`model: "gpt-5\.4-mini"`/i);
+  assert.match(review, /Do not pass the removed `agent_type` parameter/i);
+  assert.match(review, /`model: "gpt-5\.6-terra"`/i);
   assert.match(review, /`reasoning_effort: "medium"`/i);
   assert.match(review, /Prefer a self-contained child message over inheriting parent history/i);
   assert.match(review, /Only consider `fork_context: true` as a last resort/i);
-  assert.match(review, /retry once with `model: "gpt-5\.4"`/i);
+  assert.match(review, /retry once without a model override/i);
+  assert.match(review, /Do not use that fallback for arbitrary failures/i);
   assert.match(review, /review --view-state defer/i);
   assert.match(review, /include `--owner-session-id <owner-session-id>` only when the parent resolved a non-empty owner session id/i);
   assert.match(review, /never leave an empty routing placeholder such as `--owner-session-id {2}--job-id`/i);
@@ -222,11 +262,13 @@ test("review skills keep background execution outside the companion command", ()
   assert.match(adversarial, /omit `--owner-session-id` entirely/i);
   assert.match(adversarial, /spawn_agent/i);
   assert.match(adversarial, /`fork_context: false`/i);
-  assert.match(adversarial, /`model: "gpt-5\.4-mini"`/i);
+  assert.match(adversarial, /Do not pass the removed `agent_type` parameter/i);
+  assert.match(adversarial, /`model: "gpt-5\.6-terra"`/i);
   assert.match(adversarial, /`reasoning_effort: "medium"`/i);
   assert.match(adversarial, /Prefer a self-contained child message over inheriting parent history/i);
   assert.match(adversarial, /Only consider `fork_context: true` as a last resort/i);
-  assert.match(adversarial, /retry once with `model: "gpt-5\.4"`/i);
+  assert.match(adversarial, /retry once without a model override/i);
+  assert.match(adversarial, /Do not use that fallback for arbitrary failures/i);
   assert.match(adversarial, /adversarial-review --view-state defer/i);
   assert.match(adversarial, /include `--owner-session-id <owner-session-id>` only when the parent resolved a non-empty owner session id/i);
   assert.match(adversarial, /never leave an empty routing placeholder such as `--owner-session-id {2}--job-id`/i);
@@ -301,11 +343,11 @@ test("rescue skill documents the experimental built-in-agent forwarding path", (
   assert.match(rescue, /compatibility alias for the default built-in path/i);
   assert.match(rescue, /Prefer `fork_context: false` for the built-in rescue child/i);
   assert.match(rescue, /Only consider `fork_context: true` as a last resort/i);
-  assert.match(rescue, /must set `model: "gpt-5\.4-mini"` and `reasoning_effort: "medium"` on `spawn_agent`/i);
+  assert.match(rescue, /Do not pass the removed `agent_type` parameter/i);
+  assert.match(rescue, /must set `model: "gpt-5\.6-terra"` and `reasoning_effort: "medium"` on `spawn_agent`/i);
   assert.match(rescue, /emit one short commentary update that records the attempted subagent model selection/i);
-  assert.match(rescue, /Prefer `gpt-5\.4-mini`/i);
-  assert.match(rescue, /retry once with `model: "gpt-5\.4"` and the same `reasoning_effort: "medium"`/i);
-  assert.match(rescue, /clearly says `gpt-5\.4-mini` was unavailable and the parent is retrying with `gpt-5\.4`/i);
+  assert.match(rescue, /Prefer `gpt-5\.6-terra`/i);
+  assert.match(rescue, /retry once without a model override/i);
   assert.match(rescue, /Do not use that fallback for arbitrary failures/i);
   assert.match(rescue, /non-empty `parentThreadId`/i);
   assert.match(rescue, /pass it into the child prompt as the parent thread id/i);

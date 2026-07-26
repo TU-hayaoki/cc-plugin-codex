@@ -513,29 +513,6 @@ function getToolNamespace(body, toolName) {
   return findTool(body, toolName)?.namespace ?? null;
 }
 
-function extractRoleBlock(description, roleName) {
-  if (!description) {
-    return null;
-  }
-
-  const roleHeader = `${roleName}: {`;
-  const lines = description.split("\n");
-  const startIndex = lines.findIndex((line) => line === roleHeader);
-  if (startIndex < 0) {
-    return null;
-  }
-
-  const block = [];
-  for (let index = startIndex; index < lines.length; index += 1) {
-    const line = lines[index];
-    if (index > startIndex && line.endsWith(": {")) {
-      break;
-    }
-    block.push(line);
-  }
-  return block.join("\n");
-}
-
 function chooseShellTool(body) {
   const toolNames = getToolNames(body);
   if (toolNames.includes("exec_command")) {
@@ -854,8 +831,8 @@ function startMockProvider({
             object: "list",
             data: [
               { id: "mock-model", object: "model" },
-              { id: "gpt-5.4", object: "model" },
-              { id: "gpt-5.4-mini", object: "model" },
+              { id: "gpt-5.6-sol", object: "model" },
+              { id: "gpt-5.6-terra", object: "model" },
             ],
           })
         );
@@ -902,21 +879,25 @@ function startMockProvider({
             "multi_agent_v1",
             "spawn_agent should be exposed under the multi_agent_v1 namespace"
           );
-          const agentTypeDescription = getToolParameterDescription(body, "spawn_agent", "agent_type");
+          const agentTypeDescription = getToolParameterDescription(
+            body,
+            "spawn_agent",
+            "agent_type"
+          );
           if (mode === "builtin-alias") {
             assert.ok(
               bodyText.includes("--builtin-agent"),
               "legacy built-in rescue alias should preserve the routing flag in the parent turn"
             );
           }
-          const defaultRoleBlock = extractRoleBlock(agentTypeDescription, "default");
-          assert.ok(
-            typeof defaultRoleBlock === "string" && defaultRoleBlock.includes("Default agent."),
-            `parent turn should advertise the built-in default role in the spawn_agent schema, saw: ${defaultRoleBlock}`
+          assert.equal(
+            agentTypeDescription,
+            null,
+            "spawn_agent should omit the removed agent_type parameter"
           );
           assert.ok(
-            bodyText.includes("retry once with") && bodyText.includes("gpt-5.4"),
-            "parent turn should include the narrow gpt-5.4 fallback guidance for mini-unavailable errors"
+            bodyText.includes("retry once without a model override"),
+            "parent turn should let Codex choose its default when terra is unavailable"
           );
           assert.ok(
             bodyText.includes("Do not use that fallback for arbitrary failures"),
@@ -924,8 +905,7 @@ function startMockProvider({
           );
 
           const spawnArgs = {
-            agent_type: "default",
-            model: "gpt-5.4-mini",
+            model: "gpt-5.6-terra",
             reasoning_effort: "medium",
             message:
               spawnMessage ??
@@ -1700,7 +1680,7 @@ describe("Codex rescue-skill E2E", () => {
 });
 
 describe("Codex direct-skill E2E", () => {
-  it("uses the installed plugin review skill without running $cc:setup first", async (t) => {
+  it("uses the installed plugin review skill with opus and high defaults without running $cc:setup first", async (t) => {
     if (!codexAvailable()) {
       t.skip("codex CLI is not available in this environment");
       return;
@@ -1718,13 +1698,13 @@ describe("Codex direct-skill E2E", () => {
 
     const pluginRoot = installPlugin(testEnv);
 
-    const userRequest = "$cc:review --wait --scope working-tree --model haiku";
+    const userRequest = "$cc:review --wait --scope working-tree";
     const companionScript = path.join(pluginRoot, "scripts", "claude-companion.mjs");
     const provider = startDirectSkillProvider({
       userRequest,
       expectedNeedles: ["Claude Code Review"],
       shellCommands: [
-        `node ${JSON.stringify(companionScript)} review --view-state on-success --scope working-tree --model haiku`,
+        `node ${JSON.stringify(companionScript)} review --view-state on-success --scope working-tree`,
       ],
       cwd: workspaceDir,
     });
@@ -1741,9 +1721,13 @@ describe("Codex direct-skill E2E", () => {
       const claudeInvocations = readClaudeInvocations(testEnv.claudeLogFile);
       assert.ok(
         claudeInvocations.some(
-          (entry) => entry.args.includes("--model") && entry.args.includes("haiku")
+          (entry) =>
+            entry.args.includes("--model") &&
+            entry.args.includes("opus") &&
+            entry.args.includes("--effort") &&
+            entry.args.includes("high")
         ),
-        "installed plugin review should forward the requested model alias to Claude without running setup first"
+        "installed plugin review should apply opus and high defaults without running setup first"
       );
     } finally {
       await provider.close();
@@ -1751,7 +1735,7 @@ describe("Codex direct-skill E2E", () => {
     }
   });
 
-  it("routes $cc:review --wait through the companion review command with forwarded scope and model", async (t) => {
+  it("routes an explicit Fable review through the companion with high effort", async (t) => {
     if (!codexAvailable()) {
       t.skip("codex CLI is not available in this environment");
       return;
@@ -1767,12 +1751,12 @@ describe("Codex direct-skill E2E", () => {
       "utf8"
     );
 
-    const userRequest = "$cc:review --wait --scope working-tree --model haiku";
+    const userRequest = "$cc:review --wait --scope working-tree --model fable";
     const provider = startDirectSkillProvider({
       userRequest,
       expectedNeedles: ["Claude Code Review"],
       shellCommands: [
-        `node ${JSON.stringify(COMPANION_SCRIPT)} review --view-state on-success --scope working-tree --model haiku`,
+        `node ${JSON.stringify(COMPANION_SCRIPT)} review --view-state on-success --scope working-tree --model fable`,
       ],
       cwd: workspaceDir,
     });
@@ -1792,8 +1776,14 @@ describe("Codex direct-skill E2E", () => {
       assert.match(finalMessage, /Claude Code Review/);
       const claudeInvocations = readClaudeInvocations(testEnv.claudeLogFile);
       assert.ok(
-        claudeInvocations.some((entry) => entry.args.includes("--model") && entry.args.includes("haiku")),
-        "review e2e should forward the requested model alias to Claude"
+        claudeInvocations.some(
+          (entry) =>
+            entry.args.includes("--model") &&
+            entry.args.includes("fable") &&
+            entry.args.includes("--effort") &&
+            entry.args.includes("high")
+        ),
+        "review e2e should preserve explicit Fable with high default effort"
       );
     } finally {
       await provider.close();

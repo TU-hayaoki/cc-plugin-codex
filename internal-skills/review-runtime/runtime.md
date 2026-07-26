@@ -8,6 +8,13 @@ Primary helper:
 - `node "<plugin-root>/scripts/claude-companion.mjs" review ...`
 - `node "<plugin-root>/scripts/claude-companion.mjs" adversarial-review ...`
 
+Model contract:
+- The companion defaults to model `opus` and effort `high`; `opus` remains Claude Code's native latest-Opus alias.
+- The companion canonicalizes the friendly aliases `fable`, `opus`, `sonnet`, and `haiku` to lowercase, then forwards every other `--model` value unchanged to Claude Code.
+- Forward explicit model values unchanged. Use `--model claude-opus-5 --effort high` to pin Opus 5, and preserve `fable` or `--model claude-fable-5 --effort high` only when the user explicitly requests Fable. Full model IDs receive no inferred effort.
+- Do not classify review content or switch models automatically. Anthropic's server-side safeguards may still reject or reroute flagged requests.
+- `/model` in Claude Code is the authoritative picker for the current account and provider.
+
 Execution boundary:
 - Foreground review stays on the main Codex thread. Do not satisfy foreground review through a review subagent, a generic review-runner role, or any background worker abstraction.
 - Background review uses exactly one built-in forwarding child through `spawn_agent`.
@@ -44,11 +51,12 @@ Background contract:
   - do not silently drop the completion notification path when the parent provided a non-empty parent thread id
 
 Spawn-agent defaults:
-- `agent_type: "default"`
 - `fork_context: false`
-- `model: "gpt-5.4-mini"`
+- `model: "gpt-5.6-terra"`
 - `reasoning_effort: "medium"`
-- If that model is explicitly unavailable, retry once with `model: "gpt-5.4"` and the same effort.
+- Omit the removed `agent_type` parameter; the current tool uses its default child behavior when it is absent.
+- If that model is explicitly unavailable, retry once without a model override and keep the same effort so Codex selects its available default.
+- Do not retry arbitrary failures.
 
 Completion steering:
 - When a reserved review job id exists, steer to:

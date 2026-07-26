@@ -63,7 +63,7 @@ npx cc-plugin-codex install
 On Windows, prefer the Sendbird marketplace path or the `npx` helper. The shell-script helper below is POSIX-only.
 Codex CLI's official guidance still treats Windows support as experimental and recommends a WSL workspace for the best Codex experience. Claude Code supports both native Windows and WSL.
 
-> **Prerequisites:** Node.js 18+, Codex with hook support, and `claude` CLI installed and authenticated.
+> **Prerequisites:** Node.js 18+, Codex CLI/App 0.145.0+ with hook support, and `claude` CLI installed and authenticated.
 > If you don't have the Claude CLI yet:
 > ```bash
 > npm install -g @anthropic-ai/claude-code && claude auth login
@@ -117,20 +117,24 @@ Quick routing rule:
 Standard read-only review of your current work.
 
 ```text
-$cc:review                          # review uncommitted changes (default: opus + high effort)
+$cc:review                          # latest Opus via Claude Code (Opus 5 on Claude Code 2.1.219) + high
 $cc:review --base main              # review branch vs main
 $cc:review --scope branch           # explicitly compare branch tip to base
 $cc:review --background             # run in background, check with $cc:status later
 $cc:review --model sonnet           # switch to sonnet (defaults to high effort)
-$cc:review --model fable            # use Fable (defaults to high effort)
+$cc:review --model claude-opus-5 --effort high  # pin Opus 5; full IDs infer no effort
+$cc:review --model fable            # explicitly request Fable (defaults to high effort)
+$cc:review --model claude-fable-5 --effort high # pin Fable 5; full IDs infer no effort
 $cc:review --model opus --effort xhigh  # explicitly raise opus effort
 ```
 
 **Flags:** `--base <ref>`, `--scope <auto|working-tree|branch>`, `--wait`, `--background`, `--model <model>`, `--effort <low|medium|high|xhigh|max>`
 
-**Defaults:** model `opus` with `high` effort. After trimming surrounding whitespace, the friendly aliases `fable`, `opus`, `sonnet`, and `haiku` are matched case-insensitively and canonicalized to lowercase; every friendly alias defaults to `high` effort. Every other `--model` value passes through unchanged for Claude Code to resolve, including full model IDs and provider-specific names, and receives no inferred effort. Pass `--model` and `--effort` to override.
+**Defaults:** model `opus` with `high` effort. `opus` remains Claude Code's native latest-Opus alias and resolves to Opus 5 in first-party Claude Code as of version 2.1.219. After trimming surrounding whitespace, the friendly aliases `fable`, `opus`, `sonnet`, and `haiku` are matched case-insensitively and canonicalized to lowercase; every friendly alias defaults to `high` effort. Every other `--model` value passes through unchanged for Claude Code to resolve, including full model IDs and provider-specific names, and receives no inferred effort. To pin without changing the reasoning tier, pass both `--model claude-opus-5 --effort high` or `--model claude-fable-5 --effort high`.
 
 **Model discovery:** run `/model` in Claude Code to see the models and effort levels available to your current account and provider, then pass the selected alias or full ID to this plugin. The plugin intentionally does not maintain a static model catalog or force `[1m]`; Claude Code owns alias versions, managed restrictions, provider routing, and extended-context eligibility.
+
+**Fable opt-in:** pass `--model fable` to follow Claude Code's native Fable alias or `--model claude-fable-5 --effort high` to pin Fable 5 while preserving the recommended effort. This is an explicit per-command choice for capability-sensitive backend work or defensive security review; the plugin does not classify task content or switch models automatically. Anthropic's server-side safeguards may still reject or reroute flagged requests independently of this plugin.
 
 Scope `auto` (the default) inspects `git status` and chooses between working-tree and branch automatically.
 
@@ -143,9 +147,10 @@ If the diff is too large to inline safely, the review prompt falls back to conci
 Same as `$cc:review`, but steers Claude to challenge the implementation — tradeoffs, alternative approaches, hidden assumptions.
 
 ```text
-$cc:adversarial-review
+$cc:adversarial-review --model opus --effort high
 $cc:adversarial-review --background question the retry and rollback strategy
 $cc:adversarial-review --base main challenge the caching design
+$cc:adversarial-review --model fable --effort high review the defensive security boundaries
 ```
 
 Accepts the same flags as `$cc:review`, plus free-text focus after flags to steer the review.
@@ -162,6 +167,7 @@ $cc:rescue fix the failing test with the smallest safe patch
 $cc:rescue --resume apply the top fix from the last run
 $cc:rescue --background investigate the regression
 $cc:rescue --model sonnet --effort medium investigate the flaky test
+$cc:rescue --model fable --effort high implement the capability-sensitive backend change
 ```
 
 **Flags:**
@@ -174,7 +180,7 @@ $cc:rescue --model sonnet --effort medium investigate the flaky test
 | `--resume-last` | Alias for `--resume` |
 | `--fresh` | Force a new task (don't resume) |
 | `--write` | Allow file edits (default) |
-| `--model <model>` | Any Claude Code model alias, full model ID, or provider-specific name; defaults to `opus`. Run `/model` in Claude Code to discover options available to your account and provider. |
+| `--model <model>` | Any Claude Code model alias, full model ID, or provider-specific name; defaults to the native `opus` latest-model alias. Use `claude-opus-5` or `claude-fable-5` to pin those models. Run `/model` in Claude Code to discover options available to your account and provider. |
 | `--effort <level>` | Reasoning effort: `low`, `medium`, `high`, `xhigh`, `max` (default: `high` for every friendly model alias) |
 | `--prompt-file <path>` | Read task description from a file |
 

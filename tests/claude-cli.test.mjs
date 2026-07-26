@@ -436,9 +436,11 @@ describe("resolveModel", () => {
   });
 
   it("passes other aliases, full IDs, and provider-specific names through unchanged", () => {
-    for (const alias of ["default", "best", "opusplan", "opus[1m]", "sonnet[1m]"]) {
+    for (const alias of ["default", "best", "opus5", "opusplan", "opus[1m]", "sonnet[1m]"]) {
       assert.equal(resolveModel(alias), alias);
     }
+    assert.equal(resolveModel("claude-opus-5"), "claude-opus-5");
+    assert.equal(resolveModel("CLAUDE-OPUS-5"), "CLAUDE-OPUS-5");
     assert.equal(resolveModel("claude-fable-5"), "claude-fable-5");
     assert.equal(resolveModel("CLAUDE-FABLE-5"), "CLAUDE-FABLE-5");
     assert.equal(
@@ -479,7 +481,8 @@ describe("resolveDefaultModel", () => {
     assert.equal(resolveDefaultModel("sonnet"), "sonnet");
     assert.equal(resolveDefaultModel("fable"), "fable");
     assert.equal(resolveDefaultModel("haiku"), "haiku");
-    assert.equal(resolveDefaultModel("claude-opus-4-7"), "claude-opus-4-7");
+    assert.equal(resolveDefaultModel("claude-opus-5"), "claude-opus-5");
+    assert.equal(resolveDefaultModel("claude-fable-5"), "claude-fable-5");
   });
 
   it("exposes DEFAULT_MODEL constant as 'opus'", () => {
@@ -496,6 +499,8 @@ describe("resolveDefaultEffort", () => {
   });
 
   it("does not infer effort for full or provider-specific model names", () => {
+    assert.equal(resolveDefaultEffort("claude-opus-5", null), undefined);
+    assert.equal(resolveDefaultEffort("claude-fable-5", null), undefined);
     assert.equal(resolveDefaultEffort("claude-opus-4-7[1m]", null), undefined);
     assert.equal(resolveDefaultEffort("claude-sonnet-4-6", null), undefined);
     assert.equal(resolveDefaultEffort("us.anthropic.claude-opus-custom", null), undefined);
@@ -721,10 +726,10 @@ describe("buildArgs", () => {
   });
 
   it("includes the model alias unchanged", () => {
-    const args = buildArgs("p", { model: "sonnet" });
+    const args = buildArgs("p", { model: "opus" });
     const idx = args.indexOf("--model");
     assert.ok(idx >= 0);
-    assert.equal(args[idx + 1], "sonnet");
+    assert.equal(args[idx + 1], "opus");
   });
 
   it("includes the native fable alias unchanged", () => {
@@ -732,6 +737,16 @@ describe("buildArgs", () => {
     const idx = args.indexOf("--model");
     assert.ok(idx >= 0);
     assert.equal(args[idx + 1], "fable");
+  });
+
+  it("includes pinned Opus 5 and Fable 5 IDs unchanged", () => {
+    for (const model of ["claude-opus-5", "claude-fable-5"]) {
+      const args = buildArgs("p", { model, effort: "high" });
+      const idx = args.indexOf("--model");
+      assert.ok(idx >= 0);
+      assert.equal(args[idx + 1], model);
+      assert.equal(args[args.indexOf("--effort") + 1], "high");
+    }
   });
 
   it("includes --effort with resolved effort", () => {

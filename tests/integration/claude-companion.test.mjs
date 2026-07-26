@@ -988,6 +988,121 @@ describe("claude-companion integration", () => {
     }
   });
 
+  it("defaults task and review flows to native opus with high effort", () => {
+    const testEnv = createTestEnvironment();
+
+    try {
+      const taskArgsFile = path.join(testEnv.rootDir, "default-opus-task-args.json");
+      runCompanion(
+        [
+          "task",
+          "--cwd",
+          testEnv.workspaceDir,
+          "--quiet-progress",
+          "default opus task delay=20",
+        ],
+        {
+          env: {
+            ...testEnv.env,
+            CLAUDE_ARGS_FILE: taskArgsFile,
+          },
+        }
+      );
+
+      const taskArgs = JSON.parse(fs.readFileSync(taskArgsFile, "utf8"));
+      assert.equal(taskArgs[taskArgs.indexOf("--model") + 1], "opus");
+      assert.equal(taskArgs[taskArgs.indexOf("--effort") + 1], "high");
+
+      setupGitWorkspace(testEnv.workspaceDir);
+      seedWorkingTreeDiff(testEnv.workspaceDir);
+
+      for (const [command, focusText] of [
+        ["review", []],
+        ["adversarial-review", ["focus on default model routing"]],
+      ]) {
+        const invocationFile = path.join(
+          testEnv.rootDir,
+          `default-opus-${command}-invocation.json`
+        );
+        runCompanion(
+          [
+            command,
+            "--cwd",
+            testEnv.workspaceDir,
+            "--scope",
+            "working-tree",
+            ...focusText,
+          ],
+          {
+            env: {
+              ...testEnv.env,
+              CLAUDE_INVOCATION_FILE: invocationFile,
+            },
+          }
+        );
+
+        const invocation = JSON.parse(fs.readFileSync(invocationFile, "utf8"));
+        assert.equal(invocation.args[invocation.args.indexOf("--model") + 1], "opus");
+        assert.equal(invocation.args[invocation.args.indexOf("--effort") + 1], "high");
+      }
+    } finally {
+      cleanupTestEnvironment(testEnv);
+    }
+  });
+
+  it("stores native opus and high effort defaults for background task and review jobs", async () => {
+    const testEnv = createTestEnvironment();
+    const sessionEnv = {
+      ...testEnv.env,
+      [SESSION_ID_ENV]: "session-background-default-models",
+    };
+
+    try {
+      setupGitWorkspace(testEnv.workspaceDir);
+      seedWorkingTreeDiff(testEnv.workspaceDir);
+
+      const scenarios = [
+        {
+          command: "task",
+          args: ["default background task delay=20"],
+        },
+        {
+          command: "review",
+          args: ["--scope", "working-tree"],
+        },
+        {
+          command: "adversarial-review",
+          args: ["--scope", "working-tree", "focus on background model routing"],
+        },
+      ];
+
+      for (const scenario of scenarios) {
+        const launch = await runCompanionAsyncJson(
+          [
+            scenario.command,
+            "--cwd",
+            testEnv.workspaceDir,
+            "--background",
+            "--json",
+            ...scenario.args,
+          ],
+          { env: sessionEnv }
+        );
+        const storedJob = JSON.parse(
+          fs.readFileSync(
+            path.join(stateDirFor(testEnv), "jobs", `${launch.jobId}.json`),
+            "utf8"
+          )
+        );
+        assert.equal(storedJob.request.model, "opus");
+        assert.equal(storedJob.request.effort, "high");
+        await waitForTerminalStatus(testEnv, launch.jobId, sessionEnv);
+      }
+    } finally {
+      cleanupTestEnvironment(testEnv);
+    }
+  });
+
   it("canonicalizes native Fable with high default effort through task and review flows", () => {
     const testEnv = createTestEnvironment();
 
@@ -1115,6 +1230,77 @@ describe("claude-companion integration", () => {
 
       const freshArgs = JSON.parse(fs.readFileSync(freshArgsFile, "utf8"));
       assert.ok(!freshArgs.includes("--resume"));
+    } finally {
+      cleanupTestEnvironment(testEnv);
+    }
+  });
+
+  it("forwards pinned Opus 5 and Fable 5 IDs with explicit high effort", () => {
+    const testEnv = createTestEnvironment();
+
+    try {
+      const taskArgsFile = path.join(testEnv.rootDir, "pinned-opus-task-args.json");
+      runCompanion(
+        [
+          "task",
+          "--cwd",
+          testEnv.workspaceDir,
+          "--model",
+          "claude-opus-5",
+          "--effort",
+          "high",
+          "--quiet-progress",
+          "pinned opus task delay=20",
+        ],
+        {
+          env: {
+            ...testEnv.env,
+            CLAUDE_ARGS_FILE: taskArgsFile,
+          },
+        }
+      );
+
+      const taskArgs = JSON.parse(fs.readFileSync(taskArgsFile, "utf8"));
+      assert.equal(taskArgs[taskArgs.indexOf("--model") + 1], "claude-opus-5");
+      assert.equal(taskArgs[taskArgs.indexOf("--effort") + 1], "high");
+
+      setupGitWorkspace(testEnv.workspaceDir);
+      seedWorkingTreeDiff(testEnv.workspaceDir);
+      const reviewInvocationFile = path.join(
+        testEnv.rootDir,
+        "pinned-fable-review-invocation.json"
+      );
+      runCompanion(
+        [
+          "review",
+          "--cwd",
+          testEnv.workspaceDir,
+          "--scope",
+          "working-tree",
+          "--model",
+          "claude-fable-5",
+          "--effort",
+          "high",
+        ],
+        {
+          env: {
+            ...testEnv.env,
+            CLAUDE_INVOCATION_FILE: reviewInvocationFile,
+          },
+        }
+      );
+
+      const reviewInvocation = JSON.parse(
+        fs.readFileSync(reviewInvocationFile, "utf8")
+      );
+      assert.equal(
+        reviewInvocation.args[reviewInvocation.args.indexOf("--model") + 1],
+        "claude-fable-5"
+      );
+      assert.equal(
+        reviewInvocation.args[reviewInvocation.args.indexOf("--effort") + 1],
+        "high"
+      );
     } finally {
       cleanupTestEnvironment(testEnv);
     }

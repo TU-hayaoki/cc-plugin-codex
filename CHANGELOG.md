@@ -5,6 +5,7 @@
 - Document Claude Code's native `opus` alias as the default path to the latest Opus model (Opus 5 on Claude Code 2.1.219), keep `fable` as an explicit opt-in, and add pinned `claude-opus-5` / `claude-fable-5` examples without introducing plugin-side content routing.
 - Add unit coverage for Opus 5 / Fable 5 full-ID passthrough and the intentionally unrecognized `opus5` name, integration coverage for full-ID/default/background routing, and E2E coverage for `opus` + `high` defaults and explicit Fable routing.
 - Refresh the transient Codex forwarding child for the current `spawn_agent` schema: omit the removed `agent_type`, use `gpt-5.6-terra`, and retry model-unavailable errors once with Codex's available default.
+- Keep setup E2E expectations aligned with the actual Git top-level when the plugin is tested from a nested marketplace checkout.
 
 ## v1.3.0
 

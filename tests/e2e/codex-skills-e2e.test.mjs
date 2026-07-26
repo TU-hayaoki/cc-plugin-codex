@@ -2131,9 +2131,15 @@ describe("Codex direct-skill E2E", () => {
       assert.equal(execResult.status, 0, execResult.stderr || execResult.stdout);
       const finalMessage = fs.readFileSync(testEnv.outputFile, "utf8");
       assert.match(finalMessage, /review gate: enabled/i);
+      const gitRootResult = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+        cwd: PROJECT_ROOT,
+        encoding: "utf8",
+      });
+      assert.equal(gitRootResult.status, 0, gitRootResult.stderr || gitRootResult.stdout);
+      const projectGitRoot = gitRootResult.stdout.trim();
       assert.match(
         finalMessage,
-        new RegExp(`Enabled the turn-end review gate for ${PROJECT_ROOT.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)
+        new RegExp(`Enabled the turn-end review gate for ${projectGitRoot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`)
       );
     } finally {
       await provider.close();
